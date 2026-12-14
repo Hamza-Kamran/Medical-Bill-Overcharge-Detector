@@ -1,6 +1,8 @@
 
 import re
 
+
+
 # returns True if key is present in words or any word is present in key
 def is_similar(key, words):
     lkey = key.lower()
@@ -28,23 +30,19 @@ def is_numeric(string):
         return False
 
     
-# Returns a float
-VALID_MONEY_CHARS = set("0123456789-+.")
-
 def parse_money(string):
+    MONEY_PATTERN = "^[+-]?\$?(\d{1,3}(,\d{3})+|\d+)\.?(\d+)?$" 
+    MONEY_RE = re.compile(MONEY_PATTERN)
+
     if not isinstance(string, str):
         raise TypeError(f"Expected str, got {type(string).__name__}")
 
-    if string.count(",") > 1 or string.count(".") > 1: 
-        raise ValueError(f"Not a valid money representation: {string!r}")
-    
-    s = re.sub(r"\s+", "", string).replace("$", "").replace(",", "")
+    matches = re.compile(MONEY_RE).fullmatch(string)
+    if not matches: 
+        raise ValueError(f"Money {string} is not valid money representation")
 
-    if not s or not set(s) <= VALID_MONEY_CHARS:
-        raise ValueError(f"Not a valid money representation: {string!r}")
-    if not is_numeric(s):
-        raise ValueError(f"Not a valid money representation: {string!r}")
-    return float(s)
+    string = re.sub(r"\s+", "", string).replace("$", "").replace(",", "")
+    return float(string)
 
 
 CODE_KEYS = ["CPT", "ProcedureCode", "HCPCS"]
