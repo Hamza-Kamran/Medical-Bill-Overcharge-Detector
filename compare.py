@@ -1,5 +1,10 @@
 
+import Item
 from helper import *
+from keys import *
+import pandas as pd
+from dataclasses import dataclass, field
+from Item import Item
 
 # {
 #     description: "Procedure for skeletal repair"
@@ -10,104 +15,79 @@ from helper import *
 #     note: "No note added"
 # }
 
-class Compare_Item: 
-    def __init__(self, item, key=None, standard_cost=None, data_subset=None, note=None): 
+# "Item 1 is x% of Item 2 / unit"
 
-        self.code_type = None
-        self.standard_cost = None
-        self.bill_charge = None
-        self.pct_diff = None
-        self.description = None
-        self.data_subset_size = None
-        self.note = None
-        if item is None: 
-            if not note: 
-                self.note = "Item is None"
-        self.code_type = key
+@dataclass
+class Compare: 
+    ratio: float | None = None
+    pct_diff: float | None = None
+    amt_diff: float | None = None
+    problems: list[str] = field(default_factory=list)
+    item1: Item | None = None 
+    item2: Item | None = None
 
-        # Standard Price = Qty x Standard Cost
-        quantity_key, _ = get_closest_key(item, QUANTITY_KEYS)
-        if standard_cost is not None:
-            if quantity_key is not None:
-                quantity = item.get(quantity_key, 0)
-                self.standard_cost = quantity * standard_cost
-            else:
-                self.standard_cost = standard_cost
+    @classmethod
+    def from_items(cls, item1: Item | None, item2: Item | None) -> "Compare": 
 
-        charge_key, _ = get_closest_key(item, CHARGE_KEYS)
-        if charge_key is not None: 
-            self.bill_charge = item.get(charge_key, 0)
-            print("Bill charge", self.bill_charge)
-            if self.standard_cost is not None:
-                self.pct_diff = (self.bill_charge-self.standard_cost) * 100 / self.standard_cost
-            elif note is None: 
-                note = "Standard cost not found to compare!"
+        comp = cls(item1 = item1, item2 = item2)
+        problems = []
 
-        
-        description_key, _ = get_closest_key(item, ["description"])
-        if description_key is not None:
-            self.description = item[description_key]
+        if  item1 is None or item2 is None: 
+            problems.append("Item(s) not given")
+            comp.problems = problems
+            return comp
 
-        if data_subset is not None:
-            self.data_subset_size = data_subset.size
-        
-        if note is not None:
-            self.note = note
+        if item1.charge is None: 
+            problems.append("Item 1 does not have a charge!")
 
+        if item2.charge is None: 
+            problems.append("Item 2 does not have a charge!")
 
-    def __str__(self): 
+        if problems: 
+            comp.problems = problems
+            return comp
 
-        return str({"Code Type": self.code_type, 
-                "Billed": self.bill_charge, 
-                "Standard Rate": self.standard_cost, 
-                "Percent Diff": self.pct_diff, 
-                "Description": self.description, 
-                "Data Subset": self.data_subset_size, 
-                "Note": self.note 
-                })
+        if item1.qty == 0: 
+            problems.append("Item 1 quantity = 0;")
+        if item2.qty == 0: 
+            problems.append("Item2.quantity == 0;")
 
-def extract_lineval(item, keys): 
-    for key in item: 
-        for code_key in keys: 
-            if code_key.lower() in key.lower(): 
-                return key, item[key]
-    return None
+        comp.problems = problems
+        if problems: 
+            return comp
 
+        item1_unitprice = item1.charge / item1.qty
+        item2_unitprice = item2.charge / item2.qty
 
-def compare_item_data(item, data): 
-    subset = None
-    if not item or data is None or data.empty:
-        return None
-    print(f"Looking at item: {item}")
+        comp.ratio = item1_unitprice / item2_unitprice
+        comp.pct_diff = (item1_unitprice - item2_unitprice) / item2_unitprice * 100
+        comp.amt_diff = item1_unitprice - item2_unitprice
+        return comp
 
-    dict_code_key, code_key = get_closest_key(item, CODE_KEYS)
-    if not dict_code_key: 
-        return Compare_Item(item, note="No billing code found")
-    
-    print(f"Matching Key found: {dict_code_key} for {code_key}")
-    print("Code: ", item[dict_code_key])
-    subset = data[data["hcpcs"] == item[dict_code_key]]
-    print("Subset found: ", subset)
-    if len(subset) >= 1: 
-        print(f"Found data in table for key: {dict_code_key} {item[dict_code_key]}!")
-        dict_charge_key, charge_key = get_closest_key(item, CHARGE_KEYS)
-        print("Dict charge key: ", dict_charge_key)
-        if dict_charge_key is None:
-            print("No key found")
-            return Compare_Item(item, key=dict_code_key, note="Not a charged item")
-        else:
-            print("Found line")
-            # line extraction moved to Compare Item for now
-            setting_multiplier = float(subset['nonfac_total'].iloc[0] if item['Is_Office'] else subset['fac_total'].iloc[0])
-            conversion_factor =  float(subset['conv_factor'].iloc[0])
-            base_standard_cost = setting_multiplier * conversion_factor
+    # Assumes the second item is the standard for that CPT code
+    @classmethod
+    def from_item(cls, item, data): 
+        standard = Item.from_standard(item.code, data, office=item.get_is_office())
+        if standard is None: 
+            return cls(item1=item, problems=[f"{item.code} is not found under PFS"])
+        return cls.from_items(item, standard)
 
-            compared_item = Compare_Item(item, dict_code_key, base_standard_cost, subset)
-            print("Found compare data item: ", compared_item)
-            return compared_item
-    else: 
-        print(f"No data in table for key: {dict_code_key} {item[dict_code_key]}!")
-        return Compare_Item(item, key=dict_code_key, note="Code not priced under PFS (likely drug / ASP schedule)")
+    def __str__(self) -> str: 
+        if not self.item1 or not self.item2: 
+            return "Item 1 or Item 2 does not exist"
+
+        class_name = self.__class__.__name__
+
+        attrs = [
+            f"  {k} : {v!r}"
+            for k, v in vars(self).items()
+            if not k.startswith("_") and v is not None
+        ]
+
+        return f"{class_name}\n" + "\n".join(attrs)
 
 
-
+        # return (f"Item 1 charge: {self.item1.charge:.2f} \
+        # vs Item 2 charge: {self.item2.charge:.2f} is: \
+        # {self.pct_diff:.2f}% \
+        # with problems: {self.problems}")

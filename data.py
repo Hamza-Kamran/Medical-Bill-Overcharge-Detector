@@ -41,7 +41,8 @@ def get_dataset(filepath="C:\\Users\\Hamza\\Downloads\\rvu26ar_1\\PPRRVU2026_Jan
         filepath,
         skiprows=10, 
         header=None, 
-        names=COLS
+        names=COLS, 
+        dtype=str
         )
 
     # print(df.head())

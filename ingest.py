@@ -2,6 +2,7 @@ import pymupdf
 from pprint import pprint
 from bisect import bisect_right
 from helper import *
+from keys import *
 
 # TODO: detect office vs facility -> find charges accordingly
 
@@ -91,7 +92,7 @@ def extract_items(DOCS, verbose=False):
         pydoc = pymupdf.open(document)
         for page in pydoc: 
             tabs = page.find_tables(strategy="lines")
-            if VERBOSE: 
+            if VERBOSE and tabs: 
                 print(f"{len(tabs.tables)} found on {page}")
 
             main_table = get_main_table(tabs, verbose=verbose)
@@ -132,54 +133,60 @@ def extract_items(DOCS, verbose=False):
     
     return doc_extracts
 
-# Convert strings to appropriate fields, drop empty fields
 # Add office / facility setting to item
-def process_items(items): 
-    processed_items = []
-    for item in items: 
-        processed_item = {}
-        for key in item: 
-            val = item[key]
-            if val.strip() == "": 
-                continue
-            if val and val.startswith("$"): 
-                val = val[1:]
-            is_charge, _ = is_similar(key, CHARGE_KEYS)
-            is_qty, _ = is_similar(key, QUANTITY_KEYS)
-            # print(f"Key: {key} : {is_charge}")
-            if is_charge and is_numeric(val): 
-                # print(f"Before processing: {val}")
-                val = float(val)
-            
-            if is_qty and is_numeric(val): 
-                val = float(val)
+# Convert dictionary items to <Item> class objects
 
-            # print(f"After processing: {val}")
-            processed_item[key] = val
-        processed_items.append(processed_item)
+
+# def process_items(items): 
+#     processed_items = []
+#     for item in items: 
+#         processed_item = {}
+#         processed_item['is_malformed'] = False
+#         for key, val in item.items(): 
+#             if isinstance(key, str): 
+#                 key = key.lower()
+
+#             is_charge, _ = is_similar(key, CHARGE_KEYS)
+#             is_qty, _ = is_similar(key, QUANTITY_KEYS)
+
+#             if (is_charge
+#                 and isinstance(val, str) 
+#                 and not is_money_like(val.strip())
+#                 and not is_similar(key, PAID_KEYS)
+#                 ): 
+
+#                 processed_item[key] = val
+#                 processed_item['is_malformed'] = True
+#                 continue
+
+#             if is_qty and is_numeric(val): 
+#                 val = float(val)
+
+#             if is_charge and isinstance(val, str) and is_money_like(val.strip()): 
+#                 val = parse_money(val)
+
+#             if val:
+#                 processed_item[key.lower()] = val
+
+#         processed_items.append(processed_item)
     
-    apply_office_settings(processed_items)
+#     apply_office_settings(processed_items)
     
-    return processed_items
+#     return processed_items
 
 
-def apply_office_settings(processed_items): 
-    # Check and set office setting
-    office_key = "office"
-    found_office = False
-    for item in processed_items: 
-        for key, val in item.items():
-            if office_key in key.lower(): 
-                found_office = True
-                break
-            if val and office_key in val.lower(): 
-                found_office = True
-                break
-        if found_office: 
-            break
+# def apply_office_settings(processed_items): 
+#     # Check and set office setting
+#     office_key = "office"
+#     found_office = False
+#     for item in processed_items: 
+#         for key, val in item.items():
+#             if isinstance(val, str) and office_key in val.lower(): 
+#                 found_office = True
+#                 break
+#         if found_office: 
+#             break
 
-    for item in processed_items: 
-        if found_office: 
-            item["Is_Office"] = found_office
-
+#     for item in processed_items: 
+#         item["is_office"] = found_office
 
